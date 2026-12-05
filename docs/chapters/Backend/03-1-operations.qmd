@@ -27,7 +27,7 @@ Each night at 03:30, the server runs `python -m paws_server.backup`:
 3. both copies are compressed with gzip, and named after the day: `measurements-2026-10-07.db.gz`, `station-2026-10-07.log.gz`, in `~/paws/data/backups`;
 4. only the copies of the last 7 days are kept;
 5. the folder is copied to the cloud storage with [rclone](https://rclone.org/), Proton Drive on our server, where the copies older than 7 days are deleted;
-6. the result is written to `last_backup.json`, which the dashboard reads.
+6. the result is written to `~/paws/data/last_backup.json`, which the dashboard reads. This file stays out of the `backups` folder: that folder is copied as a whole to the cloud storage, so it must hold only the backups. A status file there would be replaced on the cloud storage every night, for nothing, and a failed replacement would make every following copy fail.
 
 ```{.python include="../../../backend/paws/paws_server/backup.py"}
 ```
