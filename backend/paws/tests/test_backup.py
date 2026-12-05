@@ -41,6 +41,16 @@ def test_backup_holds_the_database_and_the_log(data_dir, tmp_path):
     assert backup.last_status(data_dir) == status
 
 
+def test_the_copied_folder_holds_only_backups(data_dir):
+    # The folder copied to the cloud storage holds the backups of the day
+    # and nothing else: the result of the backup stays in the data folder
+    backup.run(data_dir, "", NOW)
+    names = sorted(path.name for path in (data_dir / "backups").iterdir())
+    assert names == ["measurements-2026-10-07.db.gz",
+                     "station-2026-10-07.log.gz"]
+    assert (data_dir / backup.STATUS_FILE).exists()
+
+
 def test_only_the_last_days_are_kept(data_dir):
     for day in range(10):
         backup.run(data_dir, "", NOW + timedelta(days=day))

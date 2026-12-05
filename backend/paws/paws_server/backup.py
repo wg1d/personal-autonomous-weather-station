@@ -16,8 +16,9 @@ which:
 2. keeps the copies of the last KEEP days, and deletes the older ones;
 3. copies the backups to a cloud storage with rclone (Proton Drive on our
    server), where the copies older than KEEP days are deleted as well;
-4. writes the result to data/backups/last_backup.json, shown by the Data
-   tab of the dashboard.
+4. writes the result to data/last_backup.json, shown by the Data tab of
+   the dashboard. It stays out of data/backups/: that folder is copied
+   to the cloud storage, and only the backups belong there.
 
 Settings (environment variables): PAWS_DATA_DIR, the data folder, and
 PAWS_BACKUP_REMOTE, the folder of the cloud storage in the format of
@@ -40,6 +41,7 @@ from pathlib import Path
 KEEP = 7
 
 DEFAULT_REMOTE = "Proton:paws_backup"
+# The result of the last backup, in the data folder, next to backups/
 STATUS_FILE = "last_backup.json"
 
 
@@ -94,7 +96,7 @@ def copy_outside(folder, remote, keep):
 
 def run(data_dir, remote, now):
     """Makes the backup of the day; returns its result, also written to
-    last_backup.json: {"time", "ok", "remote", "error"}."""
+    data/last_backup.json: {"time", "ok", "remote", "error"}."""
     folder = data_dir / "backups"
     folder.mkdir(parents=True, exist_ok=True)
     day = f"{now:%Y-%m-%d}"
@@ -116,14 +118,14 @@ def run(data_dir, remote, now):
         details = getattr(error, "stderr", None)
         status["error"] = (details.decode(errors="replace").strip()
                            if details else str(error))
-    (folder / STATUS_FILE).write_text(json.dumps(status))
+    (data_dir / STATUS_FILE).write_text(json.dumps(status))
     return status
 
 
 def last_status(data_dir):
     """The result of the last backup, or None if there was none."""
     try:
-        return json.loads((data_dir / "backups" / STATUS_FILE).read_text())
+        return json.loads((data_dir / STATUS_FILE).read_text())
     except (OSError, ValueError):
         return None
 
