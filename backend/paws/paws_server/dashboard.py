@@ -834,11 +834,13 @@ def airing_advice(last):
 
 
 def windscreen_advice(last, local_now):
-    """In the evening and the night, when frost is possible (see
-    frost_advice()): the frost on the windscreen of a car in the
-    morning, (headline, detail); None otherwise."""
+    """In the evening, from NIGHT_START to midnight, when frost is
+    possible (see frost_advice()): the frost on the windscreen of a car
+    the next morning, (headline, detail); None otherwise. After midnight
+    the advice to cover the windscreen comes too late: the frost tile
+    stays."""
     if frost_advice(last, local_now) is None \
-            or NIGHT_END <= local_now.hour < NIGHT_START:
+            or local_now.hour < NIGHT_START:
         return None
     return ("Givre probable demain matin", "Couvrez le pare-brise ce soir, "
             "ou prévoyez quelques minutes pour le gratter.")
@@ -864,8 +866,8 @@ def dinner_advice(last, changes, local_now):
     if rain_expected(last, changes) is not None:
         return None
     return ("Soirée agréable pour dîner dehors",
-            f"{number(temperature, 0)} °C et pas de pluie annoncée. Une "
-            "vêtement chaud après le coucher du soleil.")
+            f"{number(temperature, 0)} °C et pas de pluie annoncée. Prévoyez "
+            "un vêtement chaud après le coucher du soleil.")
 
 
 def heat_advice(last, local_now, sun):
