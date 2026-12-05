@@ -126,7 +126,7 @@ The margin of 1 g/m³ is ours: airing is advised only when it clearly helps. The
 
 Three tiles appear only at their moment:
 
-- **Voiture**: in the evening and the night (from 16:00 to 9:00), when the frost rule of the Now tab says frost is possible (see [Frost](02-1-now.qmd#frost)): "Givre probable demain matin", to cover the windscreen or plan a few minutes to scrape it.
+- **Voiture**: in the evening, from 16:00 to midnight, when the frost rule of the Now tab says frost is possible (see [Frost](02-1-now.qmd#frost)): "Givre probable demain matin", to cover the windscreen or plan a few minutes to scrape it.
 - **Ce soir**: from 16:00 to 21:00, when the temperature felt is between 18 and 30 °C and no rain is expected from the barometer (see [The rain](#the-rain)): "Soirée agréable pour dîner dehors".
 - **Chaleur**: in the day, from a temperature felt of 30 °C, the limit of "Trop chaud" for running: "Gardez la maison au frais", with the shutters closed in the hot hours.
 

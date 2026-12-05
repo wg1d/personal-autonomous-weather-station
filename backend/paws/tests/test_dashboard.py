@@ -720,6 +720,8 @@ def test_windscreen_in_the_evening_when_frost_is_possible():
     assert windscreen_advice(cold, datetime(2026, 11, 21, 20, 0))[0] == (
         "Givre probable demain matin")
     assert windscreen_advice(cold, datetime(2026, 11, 21, 12, 0)) is None
+    # After midnight, covering the windscreen comes too late
+    assert windscreen_advice(cold, datetime(2026, 11, 22, 6, 0)) is None
     assert windscreen_advice({"temperature_c": 10.0, "dew_point_c": 5.0},
                              datetime(2026, 11, 21, 20, 0)) is None
 
