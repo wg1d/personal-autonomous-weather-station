@@ -29,7 +29,7 @@ The page has a single dark theme. It is read in the evening as often as in the d
 
 The dashboard is served by the backend itself, on the same port as the API: `http://192.168.1.28:8080` (the address of the server) opens it; `/` sends the browser to `/dashboard/`.
 
-The page can be added to the home screen of a phone, where it opens like an application. Its icon is the logo of the project, a sunflower from the [Firefox OS emoji set](https://github.com/mozilla/fxemoji) of Mozilla (licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The browser tab shows the drawing itself, `assets/logo.svg`. An iPhone does not take a drawing for the home screen, only a picture of 180 × 180 pixels: `assets/apple-touch-icon.png` is the same sunflower, placed on the dark background of the page. The name under the icon is PAWS.
+The page can be added to the home screen of a phone, where it opens like an application. Its icon is the logo of the project, a sunflower from the [Firefox OS emoji set](https://github.com/mozilla/fxemoji) of Mozilla (licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The browser tab shows the drawing itself, `assets/logo.svg`. An iPhone does not take a drawing for the home screen, only a picture of 180 × 180 pixels: `assets/apple-touch-icon.png` is the same sunflower on a sky-blue gradient: the home screen of an iPhone shows a transparent background in black. The name under the icon is PAWS.
 
 ## Dash
 
