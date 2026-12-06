@@ -113,6 +113,10 @@ def test_home_redirects_to_the_dashboard(client):
 def test_dashboard_is_served(client):
     page = client.get("/dashboard/").text
     assert "<title>PAWS</title>" in page
-    assert "&#127803;" in page                      # the sunflower icon
+    # The icons of the page: the logo, and the icon of the home screen of
+    # an iPhone, both served from assets/
+    assert "apple-touch-icon" in page
+    for icon in ("logo.svg", "apple-touch-icon.png"):
+        assert client.get(f"/dashboard/assets/{icon}").status_code == 200
     # The layout, asked by the page under the same prefix
     assert client.get("/dashboard/_dash-layout").status_code == 200
