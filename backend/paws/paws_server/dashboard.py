@@ -2322,9 +2322,9 @@ def build_comparison(connection, compared, now):
 
 # The icons of the page, in assets/: the logo of the project (a sunflower
 # of the Firefox OS emoji set, Mozilla, CC BY 4.0) for the browser tab,
-# and a 180 x 180 picture of it on the dark background for the home
-# screen of an iPhone, which does not take SVG icons. The name under
-# that icon is PAWS
+# and a 180 x 180 picture of it on a sky-blue gradient for the home
+# screen of an iPhone, which takes no SVG icon and shows a transparent
+# background in black. The name under that icon is PAWS
 PAGE_ICONS = (
     '<link rel="icon" type="image/svg+xml" href="/dashboard/assets/logo.svg">'
     '<link rel="apple-touch-icon" '
