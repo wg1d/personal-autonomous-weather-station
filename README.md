@@ -175,4 +175,6 @@ The sensor ideas are ordered by what they bring to the forecast.
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+- **Code** (firmware, backend, scripts): [EUPL 1.2](LICENSE), the European Union Public Licence. Anyone who distributes the code, changed or not, or offers it as an online service, must keep it under the EUPL and publish their changes. The versions up to v1.2.1 were published under the MIT licence.
+- **Book** (`docs/`, text and pictures of the project): [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). It can be shared and adapted, with credit, under the same licence.
+- **Parts by others** keep their licence: the icons of the dashboard ([Lucide](https://lucide.dev), ISC, see `backend/paws/paws_server/assets/icons/LICENSE`) and the logo (a sunflower of the [Firefox OS emoji set](https://github.com/mozilla/fxemoji), Mozilla, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), as well as the libraries the code uses.

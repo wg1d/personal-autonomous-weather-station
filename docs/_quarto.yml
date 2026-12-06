@@ -10,6 +10,8 @@ website:
   title: "PAWS"
   description: "Personal Autonomous Weather Station"
   repo-url: https://github.com/wg1d/personal-autonomous-weather-station
+  page-footer:
+    center: "Text and pictures: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Code: [EUPL 1.2](https://github.com/wg1d/personal-autonomous-weather-station/blob/main/LICENSE)."
   page-navigation: true
   reader-mode: false
   search: true
