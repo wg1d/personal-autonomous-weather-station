@@ -2320,12 +2320,16 @@ def build_comparison(connection, compared, now):
 
 # --- The page --------------------------------------------------------------
 
-# The icon of the browser tab: a sunflower drawn from an emoji, as on the
-# maintenance page of the station, so that no image file is needed
-SUNFLOWER_ICON = (
-    "<link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns="
-    "'http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' "
-    "font-size='90'>&#127803;</text></svg>\">")
+# The icons of the page, in assets/: the logo of the project (a sunflower
+# of the Firefox OS emoji set, Mozilla, CC BY 4.0) for the browser tab,
+# and a 180 x 180 picture of it on the dark background for the home
+# screen of an iPhone, which does not take SVG icons. The name under
+# that icon is PAWS
+PAGE_ICONS = (
+    '<link rel="icon" type="image/svg+xml" href="/dashboard/assets/logo.svg">'
+    '<link rel="apple-touch-icon" '
+    'href="/dashboard/assets/apple-touch-icon.png">'
+    '<meta name="apple-mobile-web-app-title" content="PAWS">')
 
 
 def stored_text(connection):
@@ -2408,8 +2412,7 @@ def create_dashboard(open_database, log_path, backup_status,
     # The page is in French: <html lang="fr"> tells it to the browser,
     # for the reading aloud and the hyphenation
     app.index_string = app.index_string.replace("<html>", '<html lang="fr">')
-    app.index_string = app.index_string.replace("{%favicon%}",
-                                                SUNFLOWER_ICON)
+    app.index_string = app.index_string.replace("{%favicon%}", PAGE_ICONS)
 
     def graph(graph_id):
         # The graphs take the width of the page, and the height of the
