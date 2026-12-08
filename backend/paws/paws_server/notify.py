@@ -3,8 +3,8 @@ Project: Personal Autonomous Weather Station
 File: backend/paws/paws_server/notify.py
 
 Description:
-The notifications on the phone. Every 5 minutes, the systemd timer
-paws-notify.timer runs:
+The notifications on the phone. Every hour, at 5 minutes past the hour,
+the systemd timer paws-notify.timer runs:
 
     python -m paws_server.notify
 
@@ -18,7 +18,7 @@ through ntfy, the notification server installed on the home server:
 Each problem is sent once when it starts and once when it ends, never
 again in between: the problems already sent are kept in
 data/notifications.json. Between QUIET_HOURS, nothing is sent and
-nothing is kept: at 7:00, the problems still there are sent, and those
+nothing is kept: at 7:05, the problems still there are sent, and those
 that came and went in the night are never sent.
 
 Settings (environment variables, in ~/paws/station.env on the server):
@@ -27,7 +27,7 @@ PAWS_NTFY_TOPIC, the secret name of the topic the phone subscribes to.
 Without them, nothing is sent.
 
 This module does not import the dashboard: loading Dash takes about 5 s
-on the server, for a check that runs every 5 minutes. The limits that
+on the server, for a check that runs every hour. The limits that
 both use are therefore written here again, and a test checks that they
 stay the same.
 
@@ -162,7 +162,7 @@ def run(data_dir, url, topic, now, local_now):
     for title, message in to_send:
         send(url, topic, title, message)
     # Written once all is sent: if ntfy did not answer, the same
-    # notifications are tried again in 5 minutes
+    # notifications are tried again an hour later
     state_path.write_text(json.dumps(sorted(found)))
     return to_send
 
