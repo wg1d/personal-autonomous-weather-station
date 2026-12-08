@@ -1,6 +1,6 @@
 # systemd service of the notifications of PAWS.
 #
-# Started by paws-notify.timer every 5 minutes, or by hand with
+# Started by paws-notify.timer every hour, or by hand with
 # "sudo systemctl start paws-notify". Template: the deployment script
 # replaces @USER@ and @HOME@.
 

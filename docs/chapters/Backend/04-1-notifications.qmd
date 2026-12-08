@@ -6,7 +6,7 @@ This first part sends the notifications about the **health of the station**:
 
 | Notification | When |
 |--------------|------|
-| Station silencieuse | No measurement for 2 hours, the limit after which the dashboard also warns |
+| Station silencieuse | No measurement for 2 hours, the limit after which the dashboard also warns: two uploads missed in a row |
 | Batterie faible | The battery under 3.6 V, about 5 % of its charge (see [the battery](02-7-station.qmd)) |
 | Capteur d'air muet | The last two rows without temperature, humidity and pressure |
 | Sauvegarde échouée | The last [backup](03-1-operations.qmd) failed |
@@ -110,7 +110,7 @@ Outside the house, the phone reads the messages through the VPN. With WireGuard,
 
 ## notify.py
 
-The checks and the sending are in `notify.py`. It does not import the dashboard: loading Dash takes about 5 s on our server, too much for a check every 5 minutes. The two limits it shares with the dashboard, the silence of 2 hours and the low battery, are therefore written again, and a test checks that they stay the same.
+The checks and the sending are in `notify.py`. It does not import the dashboard: loading Dash takes about 5 s on our server, too much for a check every hour. The two limits it shares with the dashboard, the silence of 2 hours and the low battery, are therefore written again, and a test checks that they stay the same.
 
 ```{.python include="../../../backend/paws/paws_server/notify.py"}
 ```
@@ -118,11 +118,11 @@ The checks and the sending are in `notify.py`. It does not import the dashboard:
 - `problems()` looks at the station: the last row, the last measurement of the battery, the last two rows for the air sensor, and the result of the last backup. It returns the problems found, with their message.
 - `messages()` compares them with the problems already sent, kept in `data/notifications.json`: a new problem is sent, a problem that disappeared is sent as solved, the others are not sent again.
 - `send()` uses the JSON form of ntfy: the HTTP headers that ntfy also reads only take plain ASCII characters, and the French titles have accents.
-- `run()` writes the problems sent only once they are all sent: if ntfy does not answer, the same notifications are tried again 5 minutes later.
+- `run()` writes the problems sent only once they are all sent: if ntfy does not answer, the same notifications are tried again an hour later.
 
 ### The quiet hours
 
-From 22:00 to 7:00, `run()` stops before looking at anything: nothing is sent, and nothing is kept. At 7:00, the first check finds the problems still there, and sends them; a problem that came and went in the night, such as a Wi-Fi link lost for a few hours, is never sent.
+From 22:00 to 7:00, `run()` stops before looking at anything: nothing is sent, and nothing is kept. At 7:05, the first check finds the problems still there, and sends them; a problem that came and went in the night, such as a Wi-Fi link lost for a few hours, is never sent.
 
 ## The timer
 
@@ -134,7 +134,8 @@ As for the backup, a systemd *timer* starts the check:
 ```{.ini include="../../../backend/paws/deploy/paws-notify.service"}
 ```
 
-- `OnCalendar=*:0/5`: every 5 minutes, at :00, :05, :10 and so on.
+- `OnCalendar=*-*-* *:05:00`: every hour, at 5 minutes past the hour. The station sends its measurements once an hour, on the hour: the check comes once they have arrived. Checking more often would find the same rows.
+- With a check at :05, the last row is normally 5 minutes old. After one failed upload, it is 1 hour and 5 minutes old; after two in a row, 2 hours and 5 minutes: only then is the station silent. A single Wi-Fi failure, which the next upload makes up for, sends nothing.
 - `EnvironmentFile`: the address of ntfy and the name of the topic come from `station.env`. Without them, `notify.py` sends nothing.
 
 The deployment installs and enables the timer, with the backend and the backup.
@@ -147,7 +148,7 @@ The deployment installs and enables the timer, with the backend and the backup.
 - a healthy station has no problem, and each of the four problems is found;
 - one missing reading of the air sensor is not a silent sensor;
 - a problem is sent once, then its end, once;
-- nothing is sent in the night, and a problem still there is sent at 7:00;
+- nothing is sent in the night, and a problem still there is sent at 7:05;
 - a sending that failed is tried again.
 
 ```{.python include="../../../backend/paws/tests/test_notify.py"}
@@ -160,7 +161,7 @@ The deployment installs and enables the timer, with the backend and the backup.
 | No notification, even the test message | `curl http://localhost:2586/v1/health` on the server: ntfy must answer `"healthy":true`; otherwise `journalctl -u ntfy`. |
 | The test message arrives, not the notifications of the station | `journalctl -u paws-notify` shows each check; "PAWS_NTFY_URL or PAWS_NTFY_TOPIC missing" means that `station.env` does not have them. |
 | An empty notification, or none, outside the house | The phone could not reach the server: the VPN is off. The message arrives once it is connected again. |
-| Nothing at night | The quiet hours, from 22:00 to 7:00. |
+| Nothing at night | The quiet hours, from 22:00 to 7:00: the first check of the day is at 7:05. |
 
 ## Next Steps
 

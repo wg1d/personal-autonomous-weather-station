@@ -1,12 +1,14 @@
 # systemd timer of the notifications: starts paws-notify.service every
-# 5 minutes.
+# hour, at 5 minutes past the hour.
 
 [Unit]
-Description=PAWS notifications, every 5 minutes
+Description=PAWS notifications, every hour
 
 [Timer]
-OnCalendar=*:0/5
-# A missed check is not made up for: the next one, 5 minutes later, sees
+# The station sends its measurements once an hour, on the hour: the
+# check comes 5 minutes later, once they have arrived
+OnCalendar=*-*-* *:05:00
+# A missed check is not made up for: the next one, an hour later, sees
 # the same state
 
 [Install]

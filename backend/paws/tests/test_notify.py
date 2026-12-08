@@ -88,8 +88,8 @@ def test_nothing_is_sent_in_the_night(tmp_path, sent):
         notify.run(data_dir, "url", "topic", NOW,
                    datetime(2026, 12, 8, hour, 30))
     assert sent == []
-    # At 7:00, the problem still there is sent
-    notify.run(data_dir, "url", "topic", NOW, datetime(2026, 12, 8, 7, 0))
+    # At 7:05, the problem still there is sent
+    notify.run(data_dir, "url", "topic", NOW, datetime(2026, 12, 8, 7, 5))
     assert [title for title, _ in sent] == ["Sauvegarde échouée"]
 
 
