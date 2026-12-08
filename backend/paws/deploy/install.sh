@@ -55,7 +55,8 @@ mv backend.new backend
 
 # Install the services and the timer of the backup, with the user and
 # home folder of this server
-for unit in paws-backend.service paws-backup.service paws-backup.timer; do
+for unit in paws-backend.service paws-backup.service paws-backup.timer \
+            paws-notify.service paws-notify.timer; do
     sed -e "s|@USER@|$USER|g" -e "s|@HOME@|$HOME|g" \
         "backend/deploy/$unit" \
         | sudo tee "/etc/systemd/system/$unit" > /dev/null
@@ -63,6 +64,7 @@ done
 sudo systemctl daemon-reload
 sudo systemctl enable --quiet paws-backend
 sudo systemctl enable --quiet --now paws-backup.timer
+sudo systemctl enable --quiet --now paws-notify.timer
 sudo systemctl restart paws-backend
 
 # Check that the server answers (it needs a few seconds to start)

@@ -1,0 +1,22 @@
+# systemd service of the notifications of PAWS.
+#
+# Started by paws-notify.timer every 5 minutes, or by hand with
+# "sudo systemctl start paws-notify". Template: the deployment script
+# replaces @USER@ and @HOME@.
+
+[Unit]
+Description=PAWS notifications to the phone (Personal Autonomous Weather Station)
+# ntfy, the notification server, runs on the same server
+After=ntfy.service
+
+[Service]
+# Runs once, then stops
+Type=oneshot
+User=@USER@
+WorkingDirectory=@HOME@/paws/backend
+Environment=PAWS_DATA_DIR=@HOME@/paws/data
+# The address of ntfy and the secret name of the topic (see
+# station.env.example). Without them, nothing is sent
+EnvironmentFile=-@HOME@/paws/station.env
+Environment=UV_PROJECT_ENVIRONMENT=@HOME@/paws/venv
+ExecStart=@HOME@/.local/bin/uv run --frozen --no-dev python -m paws_server.notify
