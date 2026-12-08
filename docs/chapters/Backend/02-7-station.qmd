@@ -6,7 +6,7 @@ The [battery monitor](../Outdoor/07-battery-monitor.qmd) sends the voltage and t
 
 ## The tab
 
-A choice at the top of the tab, **Batterie | Journal**, shows one view at a time: each one fits on the screen of a phone without scrolling, and the log is not missed below the graphs. When the log tells problems, their number is written in the name of its view, such as *Journal (7)*.
+A choice at the top of the tab, **Batterie | Journal | Notifications**, shows one view at a time: each one fits on the screen of a phone without scrolling, and the log is not missed below the graphs. When the log tells problems, their number is written in the name of its view, such as *Journal (7)*. The view **Notifications** holds the settings of the notifications on the phone, described with them in [B4 · Notifications](04-1-notifications.qmd#the-settings-in-the-dashboard).
 
 ::: {layout-ncol=2}
 ![The battery over 7 days, on the station of the garden](../../assets/images/B2-7_station_battery_phone.png){width=280}

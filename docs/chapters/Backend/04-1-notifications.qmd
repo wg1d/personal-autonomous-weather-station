@@ -124,6 +124,22 @@ The checks and the sending are in `notify.py`. It does not import the dashboard:
 
 From 22:00 to 7:00, `run()` stops before looking at anything: nothing is sent, and nothing is kept. At 7:05, the first check finds the problems still there, and sends them; a problem that came and went in the night, such as a Wi-Fi link lost for a few hours, is never sent.
 
+## The settings in the dashboard
+
+The view **Notifications** of the Station tab turns the notifications on or off, without going to the server:
+
+![The settings of the notifications, on a phone](../../assets/images/B4-notification-settings.png){width=300}
+
+- **Toutes les notifications** turns all of them off, for a holiday for example. The switches below then turn grey, and keep their choice for when the notifications are turned on again.
+- **Santé de la station** turns off the four notifications of the health of the station.
+- **Envoyer un essai** sends a test message at once, even in the quiet hours, and tells whether ntfy answered.
+
+A change is saved at once, in `data/notification_settings.json`, which `notify.py` reads at each check. `load_settings()` completes this file with `DEFAULT_SETTINGS`: before any choice, everything is on, and a setting added later starts with its default value.
+
+When the notifications are turned off, `run()` also forgets the problems already sent. Turned on again, it sends the problems of that moment; without this, it would send the end of a problem it no longer looked at.
+
+In the dashboard, three callbacks handle the view: one reads the settings when the Station tab is shown, one saves them at each change, and greys out the switches below the general one, and one sends the test message with `notify_test_text()`.
+
 ## The timer
 
 As for the backup, a systemd *timer* starts the check:
@@ -149,7 +165,10 @@ The deployment installs and enables the timer, with the backend and the backup.
 - one missing reading of the air sensor is not a silent sensor;
 - a problem is sent once, then its end, once;
 - nothing is sent in the night, and a problem still there is sent at 7:05;
-- a sending that failed is tried again.
+- a sending that failed is tried again;
+- the settings have their default values, and are saved;
+- turned off, nothing is sent, and turned on again, the problems of that moment are sent;
+- the test button tells how the sending went.
 
 ```{.python include="../../../backend/paws/tests/test_notify.py"}
 ```
@@ -165,4 +184,4 @@ The deployment installs and enables the timer, with the backend and the backup.
 
 ## Next Steps
 
-The station now tells when something goes wrong with it. The next part adds the notifications of the weather, at set times: the clothes in the morning, the windscreen in the evening when frost is possible, and a fast fall of the pressure. Each notification will be turned on or off from the Station tab of the dashboard, with its time and its days.
+The station now tells when something goes wrong with it. The next part adds the notifications of the weather, at set times: the clothes in the morning, the windscreen in the evening when frost is possible, and a fast fall of the pressure. Each one will join the view Notifications of the Station tab, with its switch, and for those at set times, their hour and their days.

@@ -123,4 +123,4 @@ def home():
 # FastAPI serve Dash under /dashboard, on the same port
 app.mount("/dashboard", WSGIMiddleware(
     create_dashboard(open_database, log_path, backup_status,
-                     station_location()).server))
+                     station_location(), data_dir).server))
