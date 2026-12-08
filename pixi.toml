@@ -53,7 +53,7 @@ backend = { cmd = "uv run uvicorn paws_server.main:app --host 0.0.0.0 --port 808
 backend-demo = { cmd = "uv run python dev/make_test_data.py && uv run uvicorn paws_server.main:app --host 0.0.0.0 --port 8080 --reload", cwd = "backend/paws", env = { PAWS_DATA_DIR = "dev/data" } }
 backend-test = { cmd = "uv run --locked pytest", cwd = "backend/paws" }
 deploy-backend = "bash scripts/deploy-backend.sh"
-backup-backend = "ssh pi 'sudo systemctl start paws-backup; cat ~/paws/data/backups/last_backup.json'"
+backup-backend = "ssh pi 'sudo systemctl start paws-backup; cat ~/paws/data/last_backup.json'"
 restore-backend = "bash scripts/restore-backend.sh"
 reset-backend = "bash scripts/reset-backend.sh"
 
