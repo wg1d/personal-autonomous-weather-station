@@ -1150,3 +1150,42 @@ button:disabled {
     gap: 12px;
     margin-top: 14px;
 }
+
+/* The hour and the days of a notification at a set hour, on one line
+   below its description: a short list of hours, then the initials of
+   the days of the week as small check boxes */
+.notify-when {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 6px 0 4px;
+}
+
+.notify-hour {
+    width: 6.5em;
+}
+
+.days label {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    margin-right: 6px;
+    font-size: 0.85rem;
+    color: var(--text);
+}
+
+.days input {
+    accent-color: var(--accent);
+}
+
+.days .dash-options-list-option-text {
+    color: var(--text);
+}
+
+.days label:has(input:disabled),
+.days label:has(input:disabled) .dash-options-list-option-text {
+    color: var(--muted);
+    opacity: 0.6;
+}

@@ -2,7 +2,7 @@
 
 The dashboard shows the weather and the health of the station, but only to someone who opens it. A station that stopped sending its data, or a backup that failed, can go unnoticed for days. Step B4 sends **notifications** to the phone, at the moment they matter.
 
-This first part sends the notifications about the **health of the station**:
+The notifications tell about the **health of the station**:
 
 | Notification | When |
 |--------------|------|
@@ -11,7 +11,15 @@ This first part sends the notifications about the **health of the station**:
 | Capteur d'air muet | The last two rows without temperature, humidity and pressure |
 | Sauvegarde échouée | The last [backup](03-1-operations.qmd) failed |
 
-Each one is sent once when the problem appears, and once more, as "Résolu : …", when it disappears. The notifications of the weather, at set times, come next.
+Each one is sent once when the problem appears, and once more, as "Résolu : …", when it disappears.
+
+They also tell about the **weather**:
+
+| Notification | When |
+|--------------|------|
+| Pression en chute rapide | The pressure fell at least 3.5 hPa in 3 hours, the limit at which the [Now tab](02-1-now.qmd) also announces rain and wind |
+| Tenue du jour | At a set hour and on set days, 7:05 on working days at first: the clothes of the [Conseils tab](02-3-advice.qmd) |
+| Givre probable demain matin | At a set hour of the evening, 18:05 at first, only when frost is possible: the advice of the Voiture tile |
 
 > **Ready-to-use project:** The complete code of this step is available in the repository here: [`backend/paws`](https://github.com/wg1d/personal-autonomous-weather-station/tree/main/backend/paws)
 
@@ -110,7 +118,7 @@ Outside the house, the phone reads the messages through the VPN. With WireGuard,
 
 ## notify.py
 
-The checks and the sending are in `notify.py`. It does not import the dashboard: loading Dash takes about 5 s on our server, too much for a check every hour. The two limits it shares with the dashboard, the silence of 2 hours and the low battery, are therefore written again, and a test checks that they stay the same.
+The checks and the sending are in `notify.py`. The clothes and the windscreen reuse the advice of the dashboard, so that the notification and the Conseils tab never disagree. But loading Dash takes about 5 s on our server: `notify.py` imports the dashboard only when one of these two is due, twice a day, not at each check. The limits of the health and of the pressure are therefore written again in `notify.py`, and a test checks that they stay the same as the dashboard's.
 
 ```{.python include="../../../backend/paws/paws_server/notify.py"}
 ```
@@ -118,7 +126,9 @@ The checks and the sending are in `notify.py`. It does not import the dashboard:
 - `problems()` looks at the station: the last row, the last measurement of the battery, the last two rows for the air sensor, and the result of the last backup. It returns the problems found, with their message.
 - `messages()` compares them with the problems already sent, kept in `data/notifications.json`: a new problem is sent, a problem that disappeared is sent as solved, the others are not sent again.
 - `send()` uses the JSON form of ntfy: the HTTP headers that ntfy also reads only take plain ASCII characters, and the French titles have accents.
-- `run()` writes the problems sent only once they are all sent: if ntfy does not answer, the same notifications are tried again an hour later.
+- `pressure_fall()` compares the last pressure with the one of 3 hours before; `pressure_message()` gives the meaning of the fall, with the words of the Now tab.
+- `is_due()` tells whether a notification at a set hour is on, at its hour and on one of its days; `scheduled_message()` asks the dashboard for its text: `clothes_notification()` or `windscreen_notification()`, which return nothing when there is nothing to say, such as no frost possible.
+- `run()` keeps what was sent in `data/notifications.json`: the problems not ended, whether a fall of the pressure was sent, and the last day of each notification at a set hour, so that each is sent once. It writes them only once all are sent: if ntfy does not answer, they are tried again an hour later.
 
 ### The quiet hours
 
@@ -131,7 +141,8 @@ The view **Notifications** of the Station tab turns the notifications on or off,
 ![The settings of the notifications, on a phone](../../assets/images/B4-notification-settings.png){width=300}
 
 - **Toutes les notifications** turns all of them off, for a holiday for example. The switches below then turn grey, and keep their choice for when the notifications are turned on again.
-- **Santé de la station** turns off the four notifications of the health of the station.
+- **Santé de la station** turns off the four notifications of the health of the station, and **Chute rapide de la pression** the one of the pressure.
+- **Tenue du jour** and **Pare-brise** have, below their switch, their hour and their days, from Monday (L) to Sunday (D). The hours are those of a check, 5 minutes past the hour; the windscreen only from 16:05, when the Voiture tile shows.
 - **Envoyer un essai** sends a test message at once, even in the quiet hours, and tells whether ntfy answered.
 
 A change is saved at once, in `data/notification_settings.json`, which `notify.py` reads at each check. `load_settings()` completes this file with `DEFAULT_SETTINGS`: before any choice, everything is on, and a setting added later starts with its default value.
@@ -168,7 +179,11 @@ The deployment installs and enables the timer, with the backend and the backup.
 - a sending that failed is tried again;
 - the settings have their default values, and are saved;
 - turned off, nothing is sent, and turned on again, the problems of that moment are sent;
-- the test button tells how the sending went.
+- the test button tells how the sending went;
+- the limits of the pressure are the ones of the dashboard;
+- a fast fall of the pressure is sent once, a slow one not at all;
+- the clothes are sent at their hour, once a day, and only on their days;
+- the windscreen is sent only when frost is possible.
 
 ```{.python include="../../../backend/paws/tests/test_notify.py"}
 ```
@@ -184,4 +199,4 @@ The deployment installs and enables the timer, with the backend and the backup.
 
 ## Next Steps
 
-The station now tells when something goes wrong with it. The next part adds the notifications of the weather, at set times: the clothes in the morning, the windscreen in the evening when frost is possible, and a fast fall of the pressure. Each one will join the view Notifications of the Station tab, with its switch, and for those at set times, their hour and their days.
+The station now tells when something goes wrong with it, and brings the weather to the phone at the moments it matters. The next step of the roadmap adds to the dashboard the observations of the nearest official station: the wind, the clouds and the weather of the moment, which the station does not measure.
