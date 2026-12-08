@@ -32,7 +32,7 @@ Once the production firmware is reliable, we shift our focus away from the ESP32
 With Phase 6, the station is complete and works on its own: it measures outdoors, on its own power, sends its data, and the dashboard shows the weather, its forecast and the health of the station. This is **version 1** of the station, published as `v1.0.0`, then improved in `v1.1.0` (the battery monitor) and `v1.2.0` (the dashboard). The phases that follow improve a station that already works.
 
 *   **Phase 7: Data Collection**
-    The station runs outdoors for months. We watch how reliable it is: its power through the seasons, short winter days included, the failures, the values that make no sense. Two sensors join it during this phase, the [light sensor](#adding-a-light-sensor-during-phase-7) and the [rain gauge](#adding-a-rain-gauge-during-phase-7): a learned forecast can only use the quantities measured for months before it, so they must start early.
+    The station runs outdoors for months. We watch how reliable it is: its power through the seasons, short winter days included, the failures, the values that make no sense. Two sensors join it during this phase, the [light sensor](#adding-a-light-sensor-during-phase-7) and the [rain gauge](#adding-a-rain-gauge-during-phase-7): a learned forecast can only use the quantities measured for months before it, so they must start early. Before them, the dashboard gains [notifications on the phone](#notifications-on-the-phone-during-phase-7) and the [observations of the nearest official station](#the-observations-of-the-nearest-official-station-during-phase-7).
 *   **Phase 8: Forecasting**
     The dashboard already forecasts the next hours with a rule of the barometers of a century ago, the [Zambretti method](Backend/02-6-barometer-forecast.qmd): it needs no history, and works from the first day. With months of real measurements, a forecast learned from the data of the station (basic Machine Learning, such as an LSTM network) predicts the weather trends. A forecast can only learn from the data it is given: this is why the station goes outdoors first. Both forecasts are checked against the weather observed afterwards: the learned one is only worth its cost if it does better than the rule of the barometer.
 
@@ -40,7 +40,23 @@ With Phase 6, the station is complete and works on its own: it measures outdoors
 
 # Future Expansions (Ideas) {.unnumbered}
 
-While Phases 1 through 8 represent the core project (from data collection to forecasting), the following sections expand the station's capabilities. The light sensor and the rain gauge are planned during Phase 7; the others are optional ideas, if we decide to take it further.
+While Phases 1 through 8 represent the core project (from data collection to forecasting), the following sections expand the station's capabilities. The notifications, the observations of the nearest official station, the light sensor and the rain gauge are planned during Phase 7, in this order; the others are optional ideas, if we decide to take it further.
+
+## Notifications on the Phone (During Phase 7)
+The dashboard shows the weather and the health of the station, but only when it is opened. Notifications bring the information that matters to the phone, at the moment it matters:
+
+- **the clothes for the day**, in the morning on working days;
+- **the windscreen**, in the evening, when frost is possible in the night;
+- **a fast fall of the pressure**, which often comes before bad weather;
+- **the health of the station**: no data for two hours, a low battery, a silent sensor, a failed backup.
+
+Each notification can be turned on or off from the dashboard, with its time and its days. The notifications are sent by [ntfy](https://ntfy.sh), installed on the home server: no account, and the data stays at home. The settings of the phone, an iPhone here, will be described step by step.
+
+## The Observations of the Nearest Official Station (During Phase 7)
+Airports publish an observation every 30 or 60 minutes, the METAR: free, standardized, and with what the station does not measure, the wind, the clouds and the weather of the moment (rain, showers, thunder, fog). The dashboard can show the observation of the nearest airport, and the forecast can use its wind, an input of the Zambretti method.
+
+The rule is simple: the station gives what it measures, the official station gives the rest. Two places are never averaged: the mean of a garden and an airfield describes neither. When the light sensor and the rain gauge join the station, the forecast switches to their measurements, and both stay shown side by side, to compare them. The comparison also checks the sensors of the station: the pressure at sea level should match closely, since it changes little over a few kilometres, while the temperature of a garden and of an airfield differ by nature. The code of the airport, which tells where the station is, stays in the settings of the server, out of the repository.
+
 
 ## A Single Definition of the Data Format (Idea)
 The CSV format of the measurements is written twice: in C++ in the firmware, which writes the rows, and in Python in the backend, which reads them. A single reference file could describe the columns (name, type, unit), and a small script could generate the code of both sides from it, so that they can never disagree. This becomes more useful as new sensors add columns to the format.

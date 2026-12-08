@@ -148,7 +148,7 @@ Regenerating the wiring diagrams requires a LaTeX distribution with `circuitikz`
 
 The primary goal of this project is to build a full, end-to-end weather station, spanning from initial data collection (Phase 1) up through basic Machine Learning forecasting (Phase 8). Forecasting needs months of real measurements: the station first moves outdoors (Phase 6) and collects data (Phase 7).
 
-Since Phase 6, the station works as a whole: this is **version 1** (`v1.0.0`, then `v1.1.0` and `v1.2.0`). The next phases improve it. The light sensor and the rain gauge join it during Phase 7, so that the forecast of Phase 8 has months of their data; the remaining items are optional future ideas.
+Since Phase 6, the station works as a whole: this is **version 1** (`v1.0.0`, then `v1.1.0` and `v1.2.0`). The next phases improve it. During Phase 7, the dashboard gains notifications on the phone and the observations of the nearest official station; then the light sensor and the rain gauge join the station, so that the forecast of Phase 8 has months of their data. The remaining items are optional future ideas.
 
 | Phase | Name | Key addition | Status |
 |-------|------|-------------|--------|
@@ -160,12 +160,14 @@ Since Phase 6, the station works as a whole: this is **version 1** (`v1.0.0`, th
 | 6 | Outdoor station | Soldered board, weatherproof enclosure, radiation shield (Stevenson screen), solar panel + battery with its monitor, Wi-Fi range | 🟢 Done (v1.1.0) |
 | 7 | Data collection | The station outdoors for months: power through the seasons, failures, outliers | 🟡 In progress (since 28 October 2026) |
 | 8 | Forecasting | A forecast learned from the data (LSTM), checked against the observed weather; it must beat the barometer forecast (Zambretti method) already on the dashboard | ⬜ Planned |
-| 9 | Sensor: Light | Waterproof BH1750 probe: clear or cloudy sky | ⬜ Planned (during Phase 7) |
-| 10 | Sensor: Rain gauge | Tipping bucket: did it rain? | ⬜ Planned (during Phase 7) |
-| 11 | Sensor: Wind | Anemometer + wind vane | 💭 Idea |
-| 12 | Sensor: UV | LTR390 behind a PTFE window | 💭 Idea |
-| 13 | Sensor: Soil moisture | Capacitive sensor | 💭 Idea |
-| 14 | Model retrain + watering | Expanded LSTM + Random Forest watering model | 💭 Idea |
+| 9 | Notifications | Phone notifications through ntfy on the home server: clothes, windscreen, pressure fall, station health; each one set from the dashboard | ⬜ Planned (during Phase 7) |
+| 10 | Official observations | The METAR of the nearest airport: wind, clouds, weather of the moment; wind for the forecast; comparison with the station | ⬜ Planned (during Phase 7) |
+| 11 | Sensor: Light | Waterproof BH1750 probe: clear or cloudy sky | ⬜ Planned (during Phase 7) |
+| 12 | Sensor: Rain gauge | Tipping bucket: did it rain? | ⬜ Planned (during Phase 7) |
+| 13 | Sensor: Wind | Anemometer + wind vane | 💭 Idea |
+| 14 | Sensor: UV | LTR390 behind a PTFE window | 💭 Idea |
+| 15 | Sensor: Soil moisture | Capacitive sensor | 💭 Idea |
+| 16 | Model retrain + watering | Expanded LSTM + Random Forest watering model | 💭 Idea |
 
 The sensor ideas are ordered by what they bring to the forecast.
 
