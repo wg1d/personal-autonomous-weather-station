@@ -2097,6 +2097,48 @@ NOTIFY_HEALTH_TEXT = ("Station silencieuse depuis 2 h, batterie faible, "
                       "disparaît.")
 NOTIFY_QUIET_TEXT = ("Aucune notification entre 22:00 et 7:00 : un problème "
                      "encore présent le matin est envoyé à 7:05.")
+# Each kind of notification in the settings: (kind of notify.py, name,
+# description, the hours it can be sent at, None when it is not sent at
+# a set hour). The check runs at 5 minutes past each hour (see
+# paws-notify.timer); the windscreen only from NIGHT_START, when the
+# Voiture tile shows
+NOTIFY_KINDS = [
+    ("health", "Santé de la station", NOTIFY_HEALTH_TEXT, None),
+    ("pressure", "Chute rapide de la pression",
+     "Une baisse d'au moins 3,5 hPa en 3 h : la pluie et le vent "
+     "arrivent souvent dans les heures qui suivent.", None),
+    ("clothes", "Tenue du jour",
+     "La tenue conseillée pour sortir, comme dans l'onglet Conseils.",
+     range(7, 12)),
+    ("windscreen", "Pare-brise",
+     "Seulement quand du gel est possible dans la nuit.",
+     range(NIGHT_START, 22)),
+]
+# The days of the week, from Monday (0), as their initial
+DAY_LETTERS = ["L", "M", "M", "J", "V", "S", "D"]
+
+
+def notify_item(kind, name, text, hours):
+    """The settings of one kind of notification: its switch and its
+    description, then for those sent at a set hour, the hour and the
+    days."""
+    children = [
+        dcc.Checklist(id=f"notify-{kind}", className="switch",
+                      options=[{"label": name, "value": "on"}], value=[]),
+        html.Div(text, className="tile-line muted"),
+    ]
+    if hours is not None:
+        children.append(html.Div(className="notify-when", children=[
+            dcc.Dropdown(id=f"notify-{kind}-hour", className="notify-hour",
+                         options=[{"label": f"{hour}:05", "value": hour}
+                                  for hour in hours],
+                         clearable=False, searchable=False),
+            dcc.Checklist(id=f"notify-{kind}-days", className="days",
+                          options=[{"label": letter, "value": day}
+                                   for day, letter in enumerate(DAY_LETTERS)],
+                          value=[], inline=True),
+        ]))
+    return html.Div(className="notify-item", children=children)
 
 
 def notify_test_text(url, topic):
@@ -2109,6 +2151,48 @@ def notify_test_text(url, topic):
     except OSError:
         return "Le serveur de notifications ne répond pas."
     return f"Message envoyé à {datetime.now():%H:%M}."
+
+
+def weather_now(connection, now):
+    """The last measurement of the air, the changes over TREND_SPAN and
+    the local time: what the advice reads (as build() does); None without
+    measurement."""
+    last = database.last_row(connection, "temperature_c")
+    if last is None:
+        return None
+    day_rows = database.rows_between(
+        connection, to_timestamp(now - timedelta(days=1)),
+        to_timestamp(now + timedelta(minutes=1)))
+    changes = {column: trend(day_rows, last, column)
+               for column, _, _, _ in QUANTITIES}
+    return last, changes, to_local(now)
+
+
+def clothes_notification(connection, now, location):
+    """The notification of the clothes for the day (see notify.py), from
+    the advice of the Conseils tab: (title, message), or None without
+    measurement."""
+    weather_state = weather_now(connection, now)
+    if weather_state is None:
+        return None
+    last, changes, local_now = weather_state
+    advice = clothes_advice(last, changes, local_now,
+                            sun_today(location, now),
+                            forecast(last, changes, local_now))
+    if advice is None:
+        return None
+    clothes, notes = advice
+    return f"Tenue du jour : {clothes}", " ".join(notes)
+
+
+def windscreen_notification(connection, now):
+    """The notification of the windscreen (see notify.py): the advice of
+    the Voiture tile when frost is possible, (title, message), or None."""
+    weather_state = weather_now(connection, now)
+    if weather_state is None:
+        return None
+    last, _, local_now = weather_state
+    return windscreen_advice(last, local_now)
 
 
 def build_station(connection, log_text, now, problems=None):
@@ -2609,14 +2693,7 @@ def create_dashboard(open_database, log_path, backup_status,
                                   options=[{"label": "Toutes les "
                                             "notifications", "value": "on"}],
                                   value=[]),
-                    html.Div(className="notify-item", children=[
-                        dcc.Checklist(id="notify-health", className="switch",
-                                      options=[{"label": "Santé de la "
-                                                "station", "value": "on"}],
-                                      value=[]),
-                        html.Div(NOTIFY_HEALTH_TEXT,
-                                 className="tile-line muted"),
-                    ]),
+                    *[notify_item(*kind) for kind in NOTIFY_KINDS],
                     html.Div(NOTIFY_QUIET_TEXT,
                              className="tile-line muted notify-quiet"),
                     html.Div(className="notify-test", children=[
@@ -3101,29 +3178,63 @@ def create_dashboard(open_database, log_path, backup_status,
         Output("station-notify", "style"),
         Input("station-view", "value"))
 
+    # The settings of the notifications, in the order of the keys of
+    # notify.DEFAULT_SETTINGS: a switch is a list, ["on"] or [], an hour a
+    # number, the days a list of numbers
+    settings_ids = ["notify-enabled"]
+    for kind, _, _, hours in NOTIFY_KINDS:
+        settings_ids.append(f"notify-{kind}")
+        if hours is not None:
+            settings_ids += [f"notify-{kind}-hour", f"notify-{kind}-days"]
+
+    def setting_key(element_id):
+        # "notify-clothes-hour" is the key "clothes_hour" of the settings
+        return element_id[len("notify-"):].replace("-", "_")
+
     @app.callback(
-        Output("notify-enabled", "value"), Output("notify-health", "value"),
+        [Output(element_id, "value") for element_id in settings_ids],
         Input("tab", "value"))
     def show_notify_settings(tab):
         # The settings saved, read when the Station tab is shown
         if tab != "station" or data_dir is None:
-            return no_update, no_update
+            return [no_update] * len(settings_ids)
         settings = notify.load_settings(data_dir())
-        return (["on"] if settings["enabled"] else [],
-                ["on"] if settings["health"] else [])
+        values = []
+        for element_id in settings_ids:
+            value = settings[setting_key(element_id)]
+            values.append((["on"] if value else [])
+                          if isinstance(value, bool) else value)
+        return values
 
     @app.callback(
-        Output("notify-health", "options"),
-        Input("notify-enabled", "value"), Input("notify-health", "value"),
-        State("notify-health", "options"), prevent_initial_call=True)
-    def save_notify_settings(enabled, health, options):
-        # Saved as soon as a switch changes. With all the notifications
-        # off, the switch of each kind is greyed out: it keeps its choice
-        # for when they are turned on again
+        [Output(f"notify-{kind}", "options") for kind, *_ in NOTIFY_KINDS]
+        + [Output(f"notify-{kind}-hour", "disabled")
+           for kind, _, _, hours in NOTIFY_KINDS if hours is not None]
+        + [Output(f"notify-{kind}-days", "options")
+           for kind, _, _, hours in NOTIFY_KINDS if hours is not None],
+        [Input(element_id, "value") for element_id in settings_ids],
+        prevent_initial_call=True)
+    def save_notify_settings(*values):
+        # Saved as soon as a setting changes. With all the notifications
+        # off, the settings of each kind are greyed out: they keep their
+        # choice for when the notifications are turned on again
+        settings = {}
+        for element_id, value in zip(settings_ids, values):
+            key = setting_key(element_id)
+            settings[key] = (bool(value) if isinstance(
+                notify.DEFAULT_SETTINGS[key], bool) else value)
         if data_dir is not None:
-            notify.save_settings(data_dir(), {"enabled": bool(enabled),
-                                              "health": bool(health)})
-        return [{**option, "disabled": not enabled} for option in options]
+            notify.save_settings(data_dir(), settings)
+        off = not settings["enabled"]
+        # One value per output, in their order: the switches, the hours,
+        # then the days
+        scheduled = [kind for kind in NOTIFY_KINDS if kind[3] is not None]
+        return ([[{"label": name, "value": "on", "disabled": off}]
+                 for _, name, _, _ in NOTIFY_KINDS]
+                + [off] * len(scheduled)
+                + [[{"label": letter, "value": day, "disabled": off}
+                    for day, letter in enumerate(DAY_LETTERS)]]
+                * len(scheduled))
 
     @app.callback(
         Output("notify-test-result", "children"),

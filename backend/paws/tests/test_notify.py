@@ -21,7 +21,12 @@ def make_data(tmp_path, rows, backup_ok=True):
     (tmp_path / backup.STATUS_FILE).write_text(json.dumps(
         {"time": "2026-12-08T03:30:00+01:00", "ok": backup_ok,
          "remote": None, "error": None if backup_ok else "no network"}))
+    # Only the health, unless a test turns the others on
+    notify.save_settings(tmp_path, HEALTH_ONLY)
     return tmp_path
+
+
+HEALTH_ONLY = {"pressure": False, "clothes": False, "windscreen": False}
 
 
 HEALTHY = ("2026-12-08T09:30:00Z,1,8.1,90.0,1015.0,4.12,-44.0\n"
@@ -112,8 +117,8 @@ def test_a_failed_sending_is_tried_again(tmp_path, monkeypatch):
 def test_settings_have_defaults_and_are_saved(tmp_path):
     assert notify.load_settings(tmp_path) == notify.DEFAULT_SETTINGS
     notify.save_settings(tmp_path, {"enabled": False})
-    assert notify.load_settings(tmp_path) == {"enabled": False,
-                                              "health": True}
+    assert notify.load_settings(tmp_path) == {**notify.DEFAULT_SETTINGS,
+                                              "enabled": False}
 
 
 def test_turned_off_sends_nothing_then_the_problems_of_the_moment(
@@ -121,12 +126,12 @@ def test_turned_off_sends_nothing_then_the_problems_of_the_moment(
     data_dir = make_data(tmp_path, HEALTHY, backup_ok=False)
     notify.run(data_dir, "url", "topic", NOW, DAY)
     for settings in ({"enabled": False}, {"health": False}):
-        notify.save_settings(data_dir, settings)
+        notify.save_settings(data_dir, {**HEALTH_ONLY, **settings})
         notify.run(data_dir, "url", "topic", NOW, DAY)
     # Turned off: no "Résolu" for a problem it no longer looks at
     assert [title for title, _ in sent] == ["Sauvegarde échouée"]
     # Turned on again: the problem still there is sent again
-    notify.save_settings(data_dir, {})
+    notify.save_settings(data_dir, HEALTH_ONLY)
     notify.run(data_dir, "url", "topic", NOW, DAY)
     assert [title for title, _ in sent] == ["Sauvegarde échouée"] * 2
 
@@ -143,3 +148,59 @@ def test_the_test_button_tells_how_it_went(monkeypatch, sent):
     monkeypatch.setattr(notify, "send", unreachable)
     assert dashboard.notify_test_text("url", "topic") == (
         "Le serveur de notifications ne répond pas.")
+
+
+def test_the_pressure_limits_are_the_ones_of_the_dashboard():
+    assert notify.PRESSURE_FALL_HPA == dashboard.RAIN_PRESSURE_DROP
+    assert [notify.PRESSURE_FALL_HPA, notify.PRESSURE_STORM_HPA] == [
+        limit for limit, _, _ in dashboard.PRESSURE_OUTLOOK[1:3]]
+
+
+# The pressure falls 4.5 hPa in 3 hours
+FALLING = ("2026-12-08T06:45:00Z,1,8.0,90.0,1015.0,4.12,-44.0\n"
+           "2026-12-08T09:45:00Z,1,8.0,90.0,1010.5,4.12,-44.0\n")
+
+
+def test_a_fast_fall_of_the_pressure_is_sent_once(tmp_path, sent):
+    data_dir = make_data(tmp_path, FALLING)
+    notify.save_settings(data_dir, {**HEALTH_ONLY, "pressure": True})
+    notify.run(data_dir, "url", "topic", NOW, DAY)
+    notify.run(data_dir, "url", "topic", NOW, DAY)
+    assert sent == [("Pression en chute rapide", "-4,5 hPa en 3 h : pluie "
+                     "et vent probables dans les prochaines heures.")]
+
+
+def test_a_slow_fall_of_the_pressure_is_not_sent(tmp_path, sent):
+    data_dir = make_data(tmp_path, HEALTHY)
+    notify.save_settings(data_dir, {**HEALTH_ONLY, "pressure": True})
+    notify.run(data_dir, "url", "topic", NOW, DAY)
+    assert sent == []
+
+
+def test_the_clothes_are_sent_at_their_hour_once_a_day(tmp_path, sent):
+    data_dir = make_data(tmp_path, HEALTHY)
+    notify.save_settings(data_dir, {**HEALTH_ONLY, "clothes": True})
+    # Tuesday 8 December 2026, a working day; 6:05 and 8:05 are not its
+    # hour, and the second check at 7:05 sends nothing more
+    for hour in (6, 7, 7, 8):
+        notify.run(data_dir, "url", "topic", NOW,
+                   datetime(2026, 12, 8, hour, 5))
+    assert len(sent) == 1
+    assert sent[0][0] == "Tenue du jour : Veste ou pull épais"   # 8,3 °C
+    # Saturday: not one of its days
+    notify.run(data_dir, "url", "topic", NOW, datetime(2026, 12, 12, 7, 5))
+    assert len(sent) == 1
+
+
+def test_the_windscreen_only_when_frost_is_possible(tmp_path, sent):
+    data_dir = make_data(tmp_path, HEALTHY)
+    notify.save_settings(data_dir, {**HEALTH_ONLY, "windscreen": True})
+    notify.run(data_dir, "url", "topic", NOW, datetime(2026, 12, 8, 18, 5))
+    assert sent == []                       # 8 °C: no frost possible
+    # The next evening, at 1 °C (the tests run in UTC, see conftest.py)
+    make_data(tmp_path, "2026-12-09T18:00:00Z,1,1.0,90.0,1015.0,4.12,-44.0\n")
+    notify.save_settings(data_dir, {**HEALTH_ONLY, "windscreen": True})
+    notify.run(data_dir, "url", "topic",
+               datetime(2026, 12, 9, 18, 5, tzinfo=timezone.utc),
+               datetime(2026, 12, 9, 18, 5))
+    assert [title for title, _ in sent] == ["Givre probable demain matin"]

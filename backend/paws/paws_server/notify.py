@@ -8,18 +8,22 @@ the systemd timer paws-notify.timer runs:
 
     python -m paws_server.notify
 
-which looks at the health of the station and sends a notification
-through ntfy, the notification server installed on the home server:
+which sends notifications through ntfy, the notification server
+installed on the home server:
 
-- when a problem appears: no measurement for SILENT_AFTER, a low
-  battery, a silent air sensor, a failed backup;
-- when it disappears again.
+- the health of the station, when a problem appears: no measurement for
+  SILENT_AFTER, a low battery, a silent air sensor, a failed backup; and
+  when it disappears again;
+- a fast fall of the pressure, which often comes before rain and wind;
+- at set hours and days: the clothes for the day, in the morning, and
+  the windscreen, in the evening, when frost is possible.
 
 Each problem is sent once when it starts and once when it ends, never
-again in between: the problems already sent are kept in
+again in between; a fall of the pressure once, until it stops; the
+notifications at set hours once a day. What was sent is kept in
 data/notifications.json. The settings chosen in the Station tab of the
-dashboard, in data/notification_settings.json, turn all the
-notifications off, or those of the health of the station. Between QUIET_HOURS, nothing is sent and
+dashboard, in data/notification_settings.json, turn each kind on or
+off, and give the hour and the days of those at set hours. Between QUIET_HOURS, nothing is sent and
 nothing is kept: at 7:05, the problems still there are sent, and those
 that came and went in the night are never sent.
 
@@ -28,10 +32,11 @@ PAWS_DATA_DIR, the data folder; PAWS_NTFY_URL, the address of ntfy;
 PAWS_NTFY_TOPIC, the secret name of the topic the phone subscribes to.
 Without them, nothing is sent.
 
-This module does not import the dashboard: loading Dash takes about 5 s
-on the server, for a check that runs every hour. The limits that
-both use are therefore written here again, and a test checks that they
-stay the same.
+This module only imports the dashboard for the clothes and the
+windscreen, whose advice it already computes: loading Dash takes about
+5 s on the server, which is fine twice a day, not at each check. The
+limits of the health and of the pressure are therefore written here
+again, and a test checks that they stay the same as the dashboard's.
 
 Dependencies: Python standard library.
 """
@@ -57,14 +62,33 @@ BATTERY_LOW_V = 3.6
 SENSOR_SILENT_ROWS = 2
 # No notification from 22:00 to 7:00, local time of the server
 QUIET_HOURS = (22, 7)
+# A fall of the pressure of at least this much in PRESSURE_SPAN, in hPa,
+# is fast: "pluie et vent probables"; from PRESSURE_STORM_HPA, "risque de
+# tempête" (the scale of PRESSURE_OUTLOOK of the dashboard, after the
+# Met Office)
+PRESSURE_FALL_HPA = 3.5
+PRESSURE_STORM_HPA = 6.0
+PRESSURE_SPAN = timedelta(hours=3)
 
 # The problems already sent, so that each is sent only once
 STATE_FILE = "notifications.json"
 # The settings chosen in the dashboard, and their values when none was
-# chosen yet: "enabled" turns all the notifications on or off, "health"
-# those of the health of the station
+# chosen yet: "enabled" turns all the notifications on or off, each
+# other key one kind; the hour and the days (0 for Monday) of the
+# notifications at set hours
 SETTINGS_FILE = "notification_settings.json"
-DEFAULT_SETTINGS = {"enabled": True, "health": True}
+WORKING_DAYS = [0, 1, 2, 3, 4]
+EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
+DEFAULT_SETTINGS = {
+    "enabled": True,
+    "health": True,
+    "pressure": True,
+    "clothes": True, "clothes_hour": 7, "clothes_days": WORKING_DAYS,
+    "windscreen": True, "windscreen_hour": 18,
+    "windscreen_days": EVERY_DAY,
+}
+# The notifications at set hours
+SCHEDULED = ("clothes", "windscreen")
 
 # The title of the notification of each problem, and the one sent when
 # it ends
@@ -119,6 +143,51 @@ def problems(connection, data_dir, now):
     return found
 
 
+def pressure_fall(connection, now):
+    """How much the pressure fell over PRESSURE_SPAN, in hPa (negative
+    when it rose), from the last measurement and the one closest to
+    PRESSURE_SPAN before it; None without them, or when the last one is
+    older than SILENT_AFTER."""
+    last = database.last_row(connection, "pressure_hpa")
+    if last is None:
+        return None
+    measured = datetime.fromisoformat(last["timestamp"])
+    if now - measured > SILENT_AFTER:
+        return None
+    before = database.row_near(
+        connection, (measured - PRESSURE_SPAN).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    if before is None or before["pressure_hpa"] is None:
+        return None
+    return before["pressure_hpa"] - last["pressure_hpa"]
+
+
+def pressure_message(fall):
+    """The notification of a fast fall of the pressure: (title, message)."""
+    meaning = ("risque de tempête" if fall >= PRESSURE_STORM_HPA
+               else "pluie et vent probables")
+    drop = f"{fall:.1f}".replace(".", ",")
+    return ("Pression en chute rapide",
+            f"-{drop} hPa en 3 h : {meaning} dans les prochaines heures.")
+
+
+def is_due(settings, kind, local_now):
+    """True when a notification at set hours is on, and this is its hour
+    and one of its days."""
+    return (settings[kind] and local_now.hour == settings[f"{kind}_hour"]
+            and local_now.weekday() in settings[f"{kind}_days"])
+
+
+def scheduled_message(kind, connection, now, location):
+    """The notification at set hours of a kind, (title, message), or None
+    when it has nothing to say: no frost possible for the windscreen, no
+    measurement for the clothes. Its text is the one of the Conseils tab
+    of the dashboard, imported only here (see above)."""
+    from . import dashboard
+    if kind == "clothes":
+        return dashboard.clothes_notification(connection, now, location)
+    return dashboard.windscreen_notification(connection, now)
+
+
 def load_settings(data_dir):
     """The settings of the notifications: those saved by the dashboard,
     completed with DEFAULT_SETTINGS for the ones never saved."""
@@ -163,36 +232,65 @@ def send(url, topic, title, message):
         pass
 
 
-def run(data_dir, url, topic, now, local_now):
+def load_state(data_dir):
+    """What was already sent: {"problems": the names of the problems sent
+    and not ended, "pressure": whether a fall of the pressure was sent and
+    goes on, "sent_on": {kind: the last day a notification at set hours
+    was sent}}."""
+    state = {"problems": [], "pressure": False, "sent_on": {}}
+    try:
+        state.update(json.loads((data_dir / STATE_FILE).read_text()))
+    except (OSError, ValueError, TypeError):
+        pass
+    return state
+
+
+def run(data_dir, url, topic, now, local_now, location=None, altitude=0):
     """Checks the station and sends what is new; returns the (title,
-    message) pairs sent."""
+    message) pairs sent. location is (latitude, longitude) of the station,
+    for the sun in the advice on the clothes, or None; altitude, in
+    metres, for the pressure at sea level that the forecast reads."""
     if is_quiet(local_now):
         return []
-    state_path = data_dir / STATE_FILE
     settings = load_settings(data_dir)
-    if not (settings["enabled"] and settings["health"]):
-        # Turned off: nothing is sent, and the problems already sent are
-        # forgotten, so that turning on again sends the problems of that
-        # moment, and no end of a problem never seen
-        state_path.write_text("[]")
-        return []
-    try:
-        sent = json.loads(state_path.read_text())
-    except (OSError, ValueError):
-        sent = []
+    state = load_state(data_dir)
+    to_send = []
     # database.connect() also gives SQLite the functions that the
     # queries of database.py call
-    connection = database.connect(data_dir / "measurements.db")
+    connection = database.connect(data_dir / "measurements.db", altitude)
     try:
-        found = problems(connection, data_dir, now)
+        # The health. Turned off, the problems already sent are
+        # forgotten, so that turning on again sends the problems of that
+        # moment, and no end of a problem never seen
+        found = {}
+        if settings["enabled"] and settings["health"]:
+            found = problems(connection, data_dir, now)
+            to_send += messages(found, state["problems"])
+        state["problems"] = sorted(found)
+        # The pressure: sent once when it starts to fall fast, again only
+        # after it stopped
+        fall = pressure_fall(connection, now)
+        falling = (settings["enabled"] and settings["pressure"]
+                   and fall is not None and fall >= PRESSURE_FALL_HPA)
+        if falling and not state["pressure"]:
+            to_send.append(pressure_message(fall))
+        state["pressure"] = falling
+        # The notifications at set hours, once a day
+        today = local_now.date().isoformat()
+        for kind in SCHEDULED:
+            if settings["enabled"] and is_due(settings, kind, local_now) \
+                    and state["sent_on"].get(kind) != today:
+                message = scheduled_message(kind, connection, now, location)
+                if message is not None:
+                    to_send.append(message)
+                state["sent_on"][kind] = today
     finally:
         connection.close()
-    to_send = messages(found, sent)
     for title, message in to_send:
         send(url, topic, title, message)
     # Written once all is sent: if ntfy did not answer, the same
     # notifications are tried again an hour later
-    state_path.write_text(json.dumps(sorted(found)))
+    (data_dir / STATE_FILE).write_text(json.dumps(state))
     return to_send
 
 
@@ -203,9 +301,16 @@ def main():
         print("PAWS_NTFY_URL or PAWS_NTFY_TOPIC missing: nothing sent")
         return
     data_dir = Path(os.environ.get("PAWS_DATA_DIR", "data"))
+    # The position of the station, for the sun, and its altitude, for the
+    # pressure at sea level (as in main.py)
+    altitude = float(os.environ.get("PAWS_ALTITUDE_M", "0"))
+    latitude = os.environ.get("PAWS_LATITUDE")
+    longitude = os.environ.get("PAWS_LONGITUDE")
+    location = (None if latitude is None or longitude is None
+                else (float(latitude), float(longitude)))
     now = datetime.now(timezone.utc)
-    for title, message in run(data_dir, url, topic, now,
-                              datetime.now()):
+    for title, message in run(data_dir, url, topic, now, datetime.now(),
+                              location, altitude):
         print(f"{title}: {message}")
 
 
