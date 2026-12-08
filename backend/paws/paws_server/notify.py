@@ -17,7 +17,9 @@ through ntfy, the notification server installed on the home server:
 
 Each problem is sent once when it starts and once when it ends, never
 again in between: the problems already sent are kept in
-data/notifications.json. Between QUIET_HOURS, nothing is sent and
+data/notifications.json. The settings chosen in the Station tab of the
+dashboard, in data/notification_settings.json, turn all the
+notifications off, or those of the health of the station. Between QUIET_HOURS, nothing is sent and
 nothing is kept: at 7:05, the problems still there are sent, and those
 that came and went in the night are never sent.
 
@@ -58,6 +60,11 @@ QUIET_HOURS = (22, 7)
 
 # The problems already sent, so that each is sent only once
 STATE_FILE = "notifications.json"
+# The settings chosen in the dashboard, and their values when none was
+# chosen yet: "enabled" turns all the notifications on or off, "health"
+# those of the health of the station
+SETTINGS_FILE = "notification_settings.json"
+DEFAULT_SETTINGS = {"enabled": True, "health": True}
 
 # The title of the notification of each problem, and the one sent when
 # it ends
@@ -112,6 +119,21 @@ def problems(connection, data_dir, now):
     return found
 
 
+def load_settings(data_dir):
+    """The settings of the notifications: those saved by the dashboard,
+    completed with DEFAULT_SETTINGS for the ones never saved."""
+    try:
+        saved = json.loads((data_dir / SETTINGS_FILE).read_text())
+    except (OSError, ValueError):
+        saved = {}
+    return {**DEFAULT_SETTINGS, **saved}
+
+
+def save_settings(data_dir, settings):
+    """Saves the settings chosen in the dashboard."""
+    (data_dir / SETTINGS_FILE).write_text(json.dumps(settings))
+
+
 def is_quiet(local_now):
     """True between QUIET_HOURS, when no notification is sent."""
     start, end = QUIET_HOURS
@@ -147,6 +169,13 @@ def run(data_dir, url, topic, now, local_now):
     if is_quiet(local_now):
         return []
     state_path = data_dir / STATE_FILE
+    settings = load_settings(data_dir)
+    if not (settings["enabled"] and settings["health"]):
+        # Turned off: nothing is sent, and the problems already sent are
+        # forgotten, so that turning on again sends the problems of that
+        # moment, and no end of a problem never seen
+        state_path.write_text("[]")
+        return []
     try:
         sent = json.loads(state_path.read_text())
     except (OSError, ValueError):

@@ -43,7 +43,7 @@ from urllib.parse import quote
 import plotly.io as pio
 from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
 
-from . import database, logs, sky, transfer, weather
+from . import database, logs, notify, sky, transfer, weather
 from .protocol import TIMESTAMP_FORMAT
 
 # The periods of the buttons of the Graphs tab, and their length
@@ -2090,6 +2090,27 @@ def station_key(battery, recent_problems, note=""):
     return f"{newest[0]}|{newest[1]}|{low}|{bool(note)}"
 
 
+# The texts of the settings of the notifications
+NOTIFY_HEALTH_TEXT = ("Station silencieuse depuis 2 h, batterie faible, "
+                      "capteur d'air muet, sauvegarde échouée : un message "
+                      "quand le problème apparaît, un autre quand il "
+                      "disparaît.")
+NOTIFY_QUIET_TEXT = ("Aucune notification entre 22:00 et 7:00 : un problème "
+                     "encore présent le matin est envoyé à 7:05.")
+
+
+def notify_test_text(url, topic):
+    """Sends a test notification, and tells how it went."""
+    if not url or not topic:
+        return "Notifications non configurées sur le serveur."
+    try:
+        notify.send(url, topic, "PAWS", "Essai : les notifications "
+                    "arrivent bien sur ce téléphone.")
+    except OSError:
+        return "Le serveur de notifications ne répond pas."
+    return f"Message envoyé à {datetime.now():%H:%M}."
+
+
 def build_station(connection, log_text, now, problems=None):
     """Computes the tiles of the Station tab: "battery" (headline, lines,
     state),
@@ -2389,7 +2410,7 @@ def icon(name):
 
 
 def create_dashboard(open_database, log_path, backup_status,
-                     location=None):
+                     location=None, data_dir=None):
     """Creates the Dash application.
 
     open_database is the function that opens the database, log_path the
@@ -2397,7 +2418,8 @@ def create_dashboard(open_database, log_path, backup_status,
     the one that gives the result of the last backup: the dashboard
     receives them from main.py, which knows where the data lives.
     location is (latitude, longitude) of the station, for the sun, or
-    None.
+    None. data_dir is the function that gives the data folder, where the
+    settings of the notifications are saved.
     """
     # The dashboard is served under /dashboard/ (see main.py): the page
     # must ask for its files and its updates under this address. The
@@ -2541,7 +2563,9 @@ def create_dashboard(open_database, log_path, backup_status,
                 dcc.RadioItems(
                     id="station-view", value="battery", className="periods",
                     options=[{"label": "Batterie", "value": "battery"},
-                             {"label": "Journal", "value": "log"}]),
+                             {"label": "Journal", "value": "log"},
+                             {"label": "Notifications",
+                              "value": "notify"}]),
             ]),
             html.Div(id="station-battery", children=[
                 # The state of the battery, and on its right the help
@@ -2571,6 +2595,35 @@ def create_dashboard(open_database, log_path, backup_status,
                     ]),
                     html.Div(id="log-tile", className="log-box"),
                     dcc.Download(id="log-download"),
+                ]),
+            ]),
+            # The settings of the notifications on the phone (see
+            # notify.py): all of them, then each kind; saved as soon as
+            # they change. A test message checks that the phone gets them
+            html.Div(id="station-notify", style={"display": "none"},
+                     children=[
+                html.Div(className="tile", children=[
+                    html.Div("Notifications sur le téléphone",
+                             className="tile-name"),
+                    dcc.Checklist(id="notify-enabled", className="switch",
+                                  options=[{"label": "Toutes les "
+                                            "notifications", "value": "on"}],
+                                  value=[]),
+                    html.Div(className="notify-item", children=[
+                        dcc.Checklist(id="notify-health", className="switch",
+                                      options=[{"label": "Santé de la "
+                                                "station", "value": "on"}],
+                                      value=[]),
+                        html.Div(NOTIFY_HEALTH_TEXT,
+                                 className="tile-line muted"),
+                    ]),
+                    html.Div(NOTIFY_QUIET_TEXT,
+                             className="tile-line muted notify-quiet"),
+                    html.Div(className="notify-test", children=[
+                        html.Button("Envoyer un essai", id="notify-test"),
+                        html.Span(id="notify-test-result",
+                                  className="tile-line muted"),
+                    ]),
                 ]),
             ]),
         ]),
@@ -3027,7 +3080,8 @@ def create_dashboard(open_database, log_path, backup_status,
         # The number of problems in the name of the view of the log
         views = [{"label": "Batterie", "value": "battery"},
                  {"label": "Journal" if ok else f"Journal ({len(lines)})",
-                  "value": "log"}]
+                  "value": "log"},
+                 {"label": "Notifications", "value": "notify"}]
         return battery, problems, views
 
     # The view of the Station tab chosen is shown, the other hidden; the
@@ -3039,10 +3093,45 @@ def create_dashboard(open_database, log_path, backup_status,
                 window.dispatchEvent(new Event("resize"));
             }, 50);
             const shown = {}, hidden = {"display": "none"};
-            return view === "log" ? [hidden, shown] : [shown, hidden];
+            return ["battery", "log", "notify"].map(function (name) {
+                return name === view ? shown : hidden;
+            });
         }""",
         Output("station-battery", "style"), Output("station-log", "style"),
+        Output("station-notify", "style"),
         Input("station-view", "value"))
+
+    @app.callback(
+        Output("notify-enabled", "value"), Output("notify-health", "value"),
+        Input("tab", "value"))
+    def show_notify_settings(tab):
+        # The settings saved, read when the Station tab is shown
+        if tab != "station" or data_dir is None:
+            return no_update, no_update
+        settings = notify.load_settings(data_dir())
+        return (["on"] if settings["enabled"] else [],
+                ["on"] if settings["health"] else [])
+
+    @app.callback(
+        Output("notify-health", "options"),
+        Input("notify-enabled", "value"), Input("notify-health", "value"),
+        State("notify-health", "options"), prevent_initial_call=True)
+    def save_notify_settings(enabled, health, options):
+        # Saved as soon as a switch changes. With all the notifications
+        # off, the switch of each kind is greyed out: it keeps its choice
+        # for when they are turned on again
+        if data_dir is not None:
+            notify.save_settings(data_dir(), {"enabled": bool(enabled),
+                                              "health": bool(health)})
+        return [{**option, "disabled": not enabled} for option in options]
+
+    @app.callback(
+        Output("notify-test-result", "children"),
+        Input("notify-test", "n_clicks"), prevent_initial_call=True)
+    def send_test(_clicks):
+        # A test message, sent at once, even in the quiet hours
+        return notify_test_text(os.environ.get("PAWS_NTFY_URL"),
+                                os.environ.get("PAWS_NTFY_TOPIC"))
 
     @app.callback(
         Output("log-download", "data"),

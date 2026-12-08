@@ -107,3 +107,39 @@ def test_a_failed_sending_is_tried_again(tmp_path, monkeypatch):
                         sent.append(title))
     notify.run(data_dir, "url", "topic", NOW, DAY)
     assert sent == ["Sauvegarde échouée"]
+
+
+def test_settings_have_defaults_and_are_saved(tmp_path):
+    assert notify.load_settings(tmp_path) == notify.DEFAULT_SETTINGS
+    notify.save_settings(tmp_path, {"enabled": False})
+    assert notify.load_settings(tmp_path) == {"enabled": False,
+                                              "health": True}
+
+
+def test_turned_off_sends_nothing_then_the_problems_of_the_moment(
+        tmp_path, sent):
+    data_dir = make_data(tmp_path, HEALTHY, backup_ok=False)
+    notify.run(data_dir, "url", "topic", NOW, DAY)
+    for settings in ({"enabled": False}, {"health": False}):
+        notify.save_settings(data_dir, settings)
+        notify.run(data_dir, "url", "topic", NOW, DAY)
+    # Turned off: no "Résolu" for a problem it no longer looks at
+    assert [title for title, _ in sent] == ["Sauvegarde échouée"]
+    # Turned on again: the problem still there is sent again
+    notify.save_settings(data_dir, {})
+    notify.run(data_dir, "url", "topic", NOW, DAY)
+    assert [title for title, _ in sent] == ["Sauvegarde échouée"] * 2
+
+
+def test_the_test_button_tells_how_it_went(monkeypatch, sent):
+    assert dashboard.notify_test_text(None, "topic") == (
+        "Notifications non configurées sur le serveur.")
+    assert dashboard.notify_test_text("url", "topic").startswith(
+        "Message envoyé à ")
+    assert sent[-1][0] == "PAWS"
+
+    def unreachable(url, topic, title, message):
+        raise OSError("ntfy does not answer")
+    monkeypatch.setattr(notify, "send", unreachable)
+    assert dashboard.notify_test_text("url", "topic") == (
+        "Le serveur de notifications ne répond pas.")
