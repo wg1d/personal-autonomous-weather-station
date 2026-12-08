@@ -1,0 +1,13 @@
+# systemd timer of the notifications: starts paws-notify.service every
+# 5 minutes.
+
+[Unit]
+Description=PAWS notifications, every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+# A missed check is not made up for: the next one, 5 minutes later, sees
+# the same state
+
+[Install]
+WantedBy=timers.target

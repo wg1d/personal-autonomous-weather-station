@@ -1,0 +1,167 @@
+# B4 · Notifications {.unnumbered}
+
+The dashboard shows the weather and the health of the station, but only to someone who opens it. A station that stopped sending its data, or a backup that failed, can go unnoticed for days. Step B4 sends **notifications** to the phone, at the moment they matter.
+
+This first part sends the notifications about the **health of the station**:
+
+| Notification | When |
+|--------------|------|
+| Station silencieuse | No measurement for 2 hours, the limit after which the dashboard also warns |
+| Batterie faible | The battery under 3.6 V, about 5 % of its charge (see [the battery](02-7-station.qmd)) |
+| Capteur d'air muet | The last two rows without temperature, humidity and pressure |
+| Sauvegarde échouée | The last [backup](03-1-operations.qmd) failed |
+
+Each one is sent once when the problem appears, and once more, as "Résolu : …", when it disappears. The notifications of the weather, at set times, come next.
+
+> **Ready-to-use project:** The complete code of this step is available in the repository here: [`backend/paws`](https://github.com/wg1d/personal-autonomous-weather-station/tree/main/backend/paws)
+
+## ntfy
+
+A phone receives notifications through the push service of its maker: Apple for an iPhone, Google for most Android phones. An application cannot simply open a connection and wait: the phone closes it to save its battery.
+
+[ntfy](https://ntfy.sh) is a small notification server, free and open source. A program sends it a message with a simple HTTP request; the ntfy application of the phone receives it. Messages are grouped in **topics**: the phone subscribes to a topic, and receives what is sent to it.
+
+ntfy can be used through its public server, ntfy.sh, but we install it on the home server, next to the backend: the messages stay at home, and no account is needed.
+
+### On the server
+
+The ntfy project publishes a package for each kind of computer; for our server, a Raspberry Pi with a 32-bit system, it is the one named `linux_armv7`. We take it from the [releases of the project](https://github.com/binwiederhier/ntfy/releases), check it against the list of checksums published with it, and install it:
+
+```bash
+curl -LO https://github.com/binwiederhier/ntfy/releases/download/v2.38.3/ntfy_2.38.3_linux_armv7.deb
+curl -LO https://github.com/binwiederhier/ntfy/releases/download/v2.38.3/checksums.txt
+grep " ntfy_2.38.3_linux_armv7.deb$" checksums.txt | sha256sum -c -
+sudo apt install ./ntfy_2.38.3_linux_armv7.deb
+```
+
+The package installs ntfy as a service, which does not start until it is set up. Its settings are in `/etc/ntfy/server.yml`, which we replace with ours (the package keeps its example; we saved it as `server.yml.orig`):
+
+```yaml
+# The address the phone uses to reach this server, through the home
+# network or the VPN
+base-url: "http://192.168.1.28:2586"
+listen-http: ":2586"
+
+# The messages are kept 12 hours, so that a phone that was offline gets
+# them when it comes back
+cache-file: "/var/cache/ntfy/cache.db"
+cache-duration: "12h"
+
+# An iPhone is woken through the Apple push service, which only ntfy.sh
+# can use: this server sends it a short request with a hash of the
+# topic, never the message; the phone then reads the message here
+upstream-base-url: "https://ntfy.sh"
+```
+
+- `listen-http`: the port of ntfy. 2586 is free on our server, where the backend uses 8080.
+- `cache-file` and `cache-duration`: the messages are kept for 12 hours. The iPhone needs them, as the next section shows.
+- `upstream-base-url`: the relay for the iPhone.
+
+Then the service is started, and started again at each boot:
+
+```bash
+sudo systemctl enable --now ntfy
+curl http://localhost:2586/v1/health      # {"healthy":true}
+```
+
+On our server, ntfy uses about 38 MB of memory.
+
+### The iPhone
+
+Only Apple can wake an iPhone, and only for the applications it knows: the ntfy application of the App Store is tied to the public server, ntfy.sh. A server at home therefore goes through it, with `upstream-base-url`:
+
+1. the backend sends the message to ntfy, on the home server;
+2. ntfy sends ntfy.sh a short request, which holds a hash of the name of the topic, not the message;
+3. ntfy.sh asks Apple to wake the ntfy application of the phone;
+4. the application reads the message on the home server, and shows it.
+
+The text of the notifications never leaves the house. In step 4, the phone must reach the home server: at home through the Wi-Fi, outside through a VPN. A message the phone could not read stays 12 hours on the server, and is shown when the phone reaches it again.
+
+### The topic
+
+Anyone who knows the name of a topic can read its messages and send new ones. On a server that only the home network and the VPN can reach, the risk is small, but the name is still treated as a password: long and random, kept in `~/paws/station.env`, out of the repository. It is made once on the server:
+
+```bash
+echo "PAWS_NTFY_URL=http://localhost:2586" >> ~/paws/station.env
+echo "PAWS_NTFY_TOPIC=paws-$(head -c 12 /dev/urandom | base64 | tr -dc a-zA-Z0-9)" >> ~/paws/station.env
+```
+
+### Setting up the phone
+
+On the iPhone:
+
+1. install the **ntfy** application from the App Store, and allow its notifications;
+2. tap **+**, write the name of the topic, the value of `PAWS_NTFY_TOPIC`;
+3. turn on **Use another server**, and write the address of the server: `http://192.168.1.28:2586`;
+4. tap **Subscribe**, at home or with the VPN connected.
+
+A first message checks it, sent from the server:
+
+```bash
+curl -d "Premier message de la station" http://localhost:2586/<topic>
+```
+
+It should appear on the phone, also when the phone is locked: this is the case that goes through the relay.
+
+::: {.callout-tip}
+## A VPN that connects by itself
+Outside the house, the phone reads the messages through the VPN. With WireGuard, the **On-Demand Activation** of the tunnel connects it by itself on mobile data and on any Wi-Fi other than the one of the house: the notifications then arrive without thinking about the VPN. If the tunnel only carries the addresses of the home network (`192.168.1.0/24` in its *Allowed IPs*), the rest of the traffic of the phone does not go through the house.
+:::
+
+## notify.py
+
+The checks and the sending are in `notify.py`. It does not import the dashboard: loading Dash takes about 5 s on our server, too much for a check every 5 minutes. The two limits it shares with the dashboard, the silence of 2 hours and the low battery, are therefore written again, and a test checks that they stay the same.
+
+```{.python include="../../../backend/paws/paws_server/notify.py"}
+```
+
+- `problems()` looks at the station: the last row, the last measurement of the battery, the last two rows for the air sensor, and the result of the last backup. It returns the problems found, with their message.
+- `messages()` compares them with the problems already sent, kept in `data/notifications.json`: a new problem is sent, a problem that disappeared is sent as solved, the others are not sent again.
+- `send()` uses the JSON form of ntfy: the HTTP headers that ntfy also reads only take plain ASCII characters, and the French titles have accents.
+- `run()` writes the problems sent only once they are all sent: if ntfy does not answer, the same notifications are tried again 5 minutes later.
+
+### The quiet hours
+
+From 22:00 to 7:00, `run()` stops before looking at anything: nothing is sent, and nothing is kept. At 7:00, the first check finds the problems still there, and sends them; a problem that came and went in the night, such as a Wi-Fi link lost for a few hours, is never sent.
+
+## The timer
+
+As for the backup, a systemd *timer* starts the check:
+
+```{.ini include="../../../backend/paws/deploy/paws-notify.timer"}
+```
+
+```{.ini include="../../../backend/paws/deploy/paws-notify.service"}
+```
+
+- `OnCalendar=*:0/5`: every 5 minutes, at :00, :05, :10 and so on.
+- `EnvironmentFile`: the address of ntfy and the name of the topic come from `station.env`. Without them, `notify.py` sends nothing.
+
+The deployment installs and enables the timer, with the backend and the backup.
+
+## The tests
+
+`test_notify.py` checks that:
+
+- the limits are the ones of the dashboard;
+- a healthy station has no problem, and each of the four problems is found;
+- one missing reading of the air sensor is not a silent sensor;
+- a problem is sent once, then its end, once;
+- nothing is sent in the night, and a problem still there is sent at 7:00;
+- a sending that failed is tried again.
+
+```{.python include="../../../backend/paws/tests/test_notify.py"}
+```
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---------|---------------|
+| No notification, even the test message | `curl http://localhost:2586/v1/health` on the server: ntfy must answer `"healthy":true`; otherwise `journalctl -u ntfy`. |
+| The test message arrives, not the notifications of the station | `journalctl -u paws-notify` shows each check; "PAWS_NTFY_URL or PAWS_NTFY_TOPIC missing" means that `station.env` does not have them. |
+| An empty notification, or none, outside the house | The phone could not reach the server: the VPN is off. The message arrives once it is connected again. |
+| Nothing at night | The quiet hours, from 22:00 to 7:00. |
+
+## Next Steps
+
+The station now tells when something goes wrong with it. The next part adds the notifications of the weather, at set times: the clothes in the morning, the windscreen in the evening when frost is possible, and a fast fall of the pressure. Each notification will be turned on or off from the Station tab of the dashboard, with its time and its days.

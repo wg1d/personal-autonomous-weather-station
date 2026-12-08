@@ -126,6 +126,8 @@ website:
                 text: "Barometer Forecast"
           - href: chapters/Backend/03-1-operations.qmd
             text: "B3 – Operations"
+          - href: chapters/Backend/04-1-notifications.qmd
+            text: "B4 – Notifications"
       - section: "Outdoor Station"
         contents:
           - href: chapters/Outdoor/00-design.qmd
